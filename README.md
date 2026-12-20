@@ -324,8 +324,11 @@ paused video output. VideoToolbox queues more pictures than that one, and once i
 up the decoder thread waits for the output to release one (`pic_pacer_WaitAllocatableSlot`), which
 a paused output never does. The same thread was the only one that resumed the output, so both
 waited for good; a seek while playing freed them, because it drops the queued pictures. With the
-patch, `vlc_input_decoder_ChangePause` resumes the video output itself. Measured on Mac Catalyst
-with a 1080p H.264 film: frozen 18 of 34 without the patch, 0 of 34 with it.
+patch, `vlc_input_decoder_ChangePause` resumes the video output itself.
+`scripts/check-paused-seek.sh` holds it: it plays a 1080p film on this Mac's VideoToolbox into an
+adopted layer, pauses, seeks, plays, and fails if the decoder stands still (the engine without the
+patch: 19 of 20 runs frozen; with it: none of 12). Only on a Mac: the iOS Simulator's decoder
+never fills the slots, so there the bug does not show at all.
 
 **VLC's GPL modules** are left out without a patch: `build-libvlc.sh` adds `VLC_GPL_MODULES` to
 the removal list of VLC's own `extras/package/apple/build.sh`, which deletes their plugins before
@@ -355,6 +358,7 @@ A fork release is a GitHub Release named and tagged `libvlc-YYYYMMDD` (the build
 ```bash
 ./scripts/build-libvlc.sh --tvos --catalyst   # five slices into Vendor/libvlc.xcframework
 ./scripts/check-libvlc-manifest.sh            # members per slice unchanged (or --write + review)
+./scripts/check-paused-seek.sh                # patch 0009 works on the real VideoToolbox (ffmpeg)
 cd Vendor && ditto -c -k --norsrc --noextattr --keepParent libvlc.xcframework \
   libvlc.xcframework.zip && shasum -a 256 libvlc.xcframework.zip > libvlc.xcframework.zip.sha256 && cd ..
 git switch cobiplayer-lgpl && git merge --no-ff <work-branch>   # README already names the release
