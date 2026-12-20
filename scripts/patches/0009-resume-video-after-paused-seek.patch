@@ -1,0 +1,25 @@
+diff --git a/src/input/decoder.c b/src/input/decoder.c
+--- a/src/input/decoder.c
++++ b/src/input/decoder.c
+@@ -2784,6 +2784,21 @@
+     p_owner->paused = b_paused;
+     p_owner->pause_date = i_date;
+     p_owner->frames_countdown = 0;
++
++    /* Fork patch 0009 (not upstream): resume the video output from here, not
++     * from the decoder thread. A seek while paused decodes ahead to show one
++     * picture; an asynchronous decoder (VideoToolbox) queues more than that one
++     * in the paused output, and once its picture slots are used up the decoder
++     * thread waits inside pf_decode() for the output to release one
++     * (pic_pacer_WaitAllocatableSlot). Only a resumed output releases pictures,
++     * and only the decoder thread resumed it: the picture stayed frozen for
++     * good while the audio, which has its own thread, played on. */
++    if( !b_paused && p_owner->output_paused && p_owner->cat == VIDEO_ES )
++    {
++        Decoder_ChangeOutputPause( p_owner, false, i_date );
++        decoder_Notify( p_owner, on_output_paused, false, i_date );
++    }
++
+     vlc_fifo_Signal( p_owner->p_fifo );
+     vlc_fifo_Unlock( p_owner->p_fifo );
+ }

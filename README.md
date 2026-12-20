@@ -24,7 +24,7 @@ A Swift wrapper around [libVLC](https://www.videolan.org/vlc/libvlc.html) for iO
 >    plugin (patch 0008), each with a build guard that hard-fails if it reappears. Upstream's
 >    prebuilt binary contains them — linking that binary rules out App Store distribution, and
 >    nothing in the build warns you.
-> 2. **Seven libVLC patches** (`scripts/patches/`, 0001 and 0003–0008; there is no 0002). The
+> 2. **Eight libVLC patches** (`scripts/patches/`, 0001 and 0003–0009; there is no 0002). The
 >    important one is **0004, "adopted layer"**: libVLC's native vout adopts an
 >    `AVSampleBufferDisplayLayer` owned by the host app. That is what makes VideoToolbox
 >    hardware decoding *and* Picture-in-Picture work at the same time — with the stock setup
@@ -36,11 +36,12 @@ A Swift wrapper around [libVLC](https://www.videolan.org/vlc/libvlc.html) for iO
 > releases. Building it yourself takes about 20 minutes: `./scripts/build-libvlc.sh`.
 > `Vendor/libvlc.xcframework` (4.4 GB) is deliberately not in git.
 >
-> ⚠ A release asset is only as current as the patches it was built from. `libvlc-20261121`,
-> tagged at the merge that brings this text, contains `0001` and `0003`–`0008` and none of
-> VLC's GPL modules: the 2026-11-21 build, its third-party libraries reused unchanged from the
-> previous release (see the Xcode-update and automake notes below). `libvlc-20261111` contains
-> `0001` and `0003`–`0007`, `libvlc-20260925` `0001`–`0006`. After changing a patch, rebuild
+> ⚠ A release asset is only as current as the patches it was built from. `libvlc-20261220`,
+> tagged at the merge that brings this text, contains `0001` and `0003`–`0009` and none of
+> VLC's GPL modules: the 2026-12-20 build, its third-party libraries reused unchanged from the
+> previous releases (see the Xcode-update and automake notes below). `libvlc-20261121` contains
+> `0001` and `0003`–`0008`, `libvlc-20261111` `0001` and `0003`–`0007`, `libvlc-20260925`
+> `0001`–`0006`. After changing a patch, rebuild
 > **and cut a new release** — otherwise
 > `setup-dev.sh` and Cobi Player's Xcode Cloud build (which pins the asset's checksum in
 > `ci_scripts/engine.env`) keep using the old binary, with a green build and no warning.
@@ -256,7 +257,8 @@ Expect a full `--all` build to take tens of minutes on Apple Silicon. The script
 > the new name at the old folder (`ln -s arm64-iphoneos26.5 arm64-iphoneos27.2`, likewise for
 > the simulator and tvOS folders; Catalyst folders are named after the deployment target and are
 > unaffected), which keeps the contribs byte-identical to the last release, or wipe
-> `contrib/contrib-*` to rebuild them all (hours). The 2026-11-10 and 11-11 builds took the first way.
+> `contrib/contrib-*` to rebuild them all (hours). The 2026-11-10 and 11-11 builds took the first way,
+> and the 2026-12-20 build again for SDK 27.3 (links `…27.3 -> …26.5`).
 
 > ⚠ **After Homebrew updates automake**, a patch that changes a `Makefile.am` (0008 does) stops
 > the build in the reused VLC tree: make regenerates `Makefile.in` with the automake that
@@ -315,13 +317,23 @@ the core's lists, so asking for `"yadif"` fails instead of opening a filter with
 default (`auto`, which picks `x`) does not change. `verify_no_gpl_objects` refuses an
 xcframework with yadif's functions in it.
 
+`scripts/patches/0009-resume-video-after-paused-seek.patch` (not upstream; VLC master of
+2026-12-20 still has the code it fixes): after a seek while paused, "play" brought back the sound
+but not the picture. To show one picture of the new position, the decoder decodes ahead into the
+paused video output. VideoToolbox queues more pictures than that one, and once its slots are used
+up the decoder thread waits for the output to release one (`pic_pacer_WaitAllocatableSlot`), which
+a paused output never does. The same thread was the only one that resumed the output, so both
+waited for good; a seek while playing freed them, because it drops the queued pictures. With the
+patch, `vlc_input_decoder_ChangePause` resumes the video output itself. Measured on Mac Catalyst
+with a 1080p H.264 film: frozen 18 of 34 without the patch, 0 of 34 with it.
+
 **VLC's GPL modules** are left out without a patch: `build-libvlc.sh` adds `VLC_GPL_MODULES` to
 the removal list of VLC's own `extras/package/apple/build.sh`, which deletes their plugins before
 it writes the static module list, and checks each slice's `static-libs-list` afterwards. Cobi
 Player's `Scripts/check-engine-gpl-free.sh` refuses an engine with any of them, by their
 descriptions.
 
-⚠ The numbers `0007` and `0008` are this fork's own sequence. Upstream harflabs/SwiftVLC numbers its patches
+⚠ The numbers `0007` to `0009` are this fork's own sequence. Upstream harflabs/SwiftVLC numbers its patches
 independently and has an unrelated `0007-rapid-set-media-ownership.patch` (and 0002–0064 by now).
 The file names differ, so nothing collides on disk, but "patch 0007" means different things in
 the two repositories; when merging upstream's patch set, renumber ours rather than theirs.
@@ -348,7 +360,7 @@ cd Vendor && ditto -c -k --norsrc --noextattr --keepParent libvlc.xcframework \
 git switch cobiplayer-lgpl && git merge --no-ff <work-branch>   # README already names the release
 git push origin cobiplayer-lgpl
 gh release create libvlc-YYYYMMDD --repo c0b1-dev/SwiftVLC-LGPL \
-  --target "$(git rev-parse cobiplayer-lgpl)" --title libvlc-YYYYMMDD --notes "Patches 0001, 0003–0008 …" \
+  --target "$(git rev-parse cobiplayer-lgpl)" --title libvlc-YYYYMMDD --notes "Patches 0001, 0003–0009 …" \
   Vendor/libvlc.xcframework.zip Vendor/libvlc.xcframework.zip.sha256
 ```
 
