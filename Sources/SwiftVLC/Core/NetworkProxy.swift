@@ -10,7 +10,7 @@ import CLibVLC
 ///   HTTP-based schemes libVLC switches to by itself (`icyx`, `unsv`, `itpc`, `mmsh`).
 /// - Every other network scheme (`rtsp`, `udp`, `ftp`, `smb`, …) is refused, also when a
 ///   redirect leads to it, and FFmpeg may open no nested input of its own. Local schemes
-///   (`file`, `fd`, …) still work.
+///   (`file`, `fd`, …) still work, and so does the one folder named with ``setException(_:)``.
 /// - If the proxy can't be reached, connections fail. They never go direct.
 ///
 /// A login in the URL is sent only to the proxy, as Basic `Proxy-Authorization` on every
@@ -25,6 +25,19 @@ public enum NetworkProxy {
       url.withCString { vlc_darwin_SetProxyUrl($0) }
     } else {
       vlc_darwin_SetProxyUrl(nil)
+    }
+  }
+
+  /// Names the one folder on a network drive that may be read beside the proxy (engine patch
+  /// 0012), `smb://host[:port]/share[/folder]/` (percent-encoded, no login, a `/` at its end), or
+  /// `nil` for none. Only an address that begins with exactly that passes; every other `smb://`
+  /// stays refused, and `http(s)` always goes to the proxy. Anything else than such a folder
+  /// means none. Without a proxy it does nothing.
+  public static func setException(_ folder: String?) {
+    if let folder {
+      folder.withCString { vlc_darwin_SetProxyException($0) }
+    } else {
+      vlc_darwin_SetProxyException(nil)
     }
   }
 }
