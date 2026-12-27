@@ -660,6 +660,7 @@ else
     if [ "$CURRENT_HEAD" != "$TARGET_SHA" ]; then
         info "VLC source at wrong commit, resetting to ${VLC_HASH}..."
         git reset --hard "${VLC_HASH}"
+        git update-ref -d refs/swiftvlc/patches
     else
         info "VLC source already at ${VLC_HASH}"
     fi
@@ -674,28 +675,43 @@ clear_platform_build_dirs() {
 }
 
 # --- Step 1b: Apply patches ---
+# The patches build on one another (0012 changes what 0007 wrote), so a tree that has them cannot be asked for one
+# after the other. The whole set is put together in an index of its own, and the tree gets only what differs from the
+# set it has (refs/swiftvlc/patches, a tree object): nothing on a rerun, and with a new or changed patch only its
+# files, so everything else stays compiled.
+apply_patches() {
+    local index="${BUILD_DIR}/patches.index" want have patch contrib
+    rm -f "$index"
+    GIT_INDEX_FILE="$index" git read-tree HEAD
+    for patch in "${PATCHES_DIR}"/*.patch; do
+        GIT_INDEX_FILE="$index" git apply --cached --whitespace=nowarn "$patch" \
+            || error "Patch $(basename "$patch") does not apply to VLC ${VLC_HASH} and the patches before it."
+    done
+    want=$(GIT_INDEX_FILE="$index" git write-tree)
+    rm -f "$index"
+    have=$(git rev-parse --verify --quiet refs/swiftvlc/patches || git rev-parse "HEAD^{tree}")
+
+    if [ "$have" != "$want" ]; then
+        git diff --binary "$have" "$want" | git apply --whitespace=nowarn \
+            || error "The patches do not fit what ${VLC_SRC} holds. README, Source patches: how to put the tree back."
+        # A contrib is patched once, when it is unpacked: without this the build goes on with the old library.
+        for contrib in $(git diff --name-only "$have" "$want" -- contrib/src | cut -d/ -f3 | sort -u); do
+            info "  ${contrib}: a patch changed it, it is built again"
+            rm -rf "${VLC_SRC}"/contrib/contrib-*/{"${contrib}",".${contrib}"}
+        done
+        git update-ref refs/swiftvlc/patches "$want"
+    fi
+    # ⚠ The note may be wrong (a file put back by hand), and without a patch the app links just as well: 0004 out, and
+    # the damage shows only on a device (grey PiP, decoding in software, a hot iPhone). So the tree itself is asked.
+    git diff --binary HEAD "$want" | git apply --check --reverse 2>/dev/null \
+        || error "${VLC_SRC} does not hold every patch. README, Source patches: how to put the tree back."
+    info "All $(ls "${PATCHES_DIR}"/*.patch | wc -l | tr -d ' ') patches are in"
+}
+
 if [ -n "${PATCHES_DIR}" ] && [ -d "${PATCHES_DIR}" ]; then
     info "Applying patches from ${PATCHES_DIR}..."
     cd "${VLC_SRC}"
-    for patch in "${PATCHES_DIR}"/*.patch; do
-        if [ -f "$patch" ]; then
-            patch_name=$(basename "$patch")
-            if git apply --check "$patch" 2>/dev/null; then
-                git apply "$patch"
-                info "  Applied: ${patch_name}"
-            elif git apply --check --reverse "$patch" 2>/dev/null; then
-                # Sauber schon drin (Rebuild auf demselben Quellbaum) — in Ordnung.
-                info "  Already applied: ${patch_name}"
-            else
-                # Frueher lief dieser Fall unter derselben Meldung wie "schon angewandt" durch.
-                # Das ist gefaehrlich: faellt etwa 0004 (adopted layer) nach einem VLC-Update aus,
-                # linkt die App trotzdem gruen -- die Swift-Seite referenziert den ObjC-Header
-                # nicht -- und der Schaden zeigt sich erst am Geraet (PiP grau, Software-Decode,
-                # heisses iPhone). Deshalb hart abbrechen, wie beim GPL-Guard.
-                error "  Patch ${patch_name} laesst sich weder anwenden noch als bereits angewandt nachweisen. Der Quellbaum passt nicht zum Patch (VLC_HASH geaendert?). Abbruch, statt still ohne den Patch zu bauen."
-            fi
-        fi
-    done
+    apply_patches
     cd "${BUILD_DIR}"
 fi
 
@@ -864,10 +880,10 @@ verify_gpl_modules_out() {
 }
 
 # --- Step 1d3: SMB 1 stays out ---
-# VLC has two modules for smb://. Where smb2 (libsmb2: SMB 2 and 3) cannot open an address, dsm (libdsm) tries
-# it with SMB 1, which today's servers refuse and which neither signs nor encrypts. And while libdsm is there,
-# smb2 asks the whole home network for a server's name it cannot look up (NetBIOS broadcasts). Cobi Player
-# reads and writes the viewer's own network drive over SMB 2 and 3 only.
+# VLC has two modules for smb://. Where smb2 (libsmb2: SMB 2 and 3) cannot open an address for another reason than
+# the network, dsm (libdsm) tries it with SMB 1, which today's servers refuse and which neither signs nor encrypts.
+# And while libdsm is there, smb2 asks the whole home network for a server's name it cannot look up (NetBIOS
+# broadcasts). Cobi Player reads and writes the viewer's own network drive over SMB 2 and 3 only.
 patch_vlc_no_smb1() {
     local BUILD_SH="${VLC_SRC}/extras/package/apple/build.sh"
     local BUILD_CONF="${VLC_SRC}/extras/package/apple/build.conf"
@@ -912,6 +928,27 @@ verify_smb1_out() {
     if grep -qE '/libdsm(_plugin)?\.a$' "$1/static-lib/static-libs-list"; then
         error "SMB 1 (libdsm) linked into $(basename "$1")."
     fi
+}
+
+# While Cobi Player's own connection is on, nothing may go past its proxy (patches 0007, 0012 to 0014). A slice that links an
+# older library or object builds and plays all the same, so each is asked for what only the patched source has.
+verify_proxy_wall() {
+    local list="$1/static-lib/static-libs-list" library text file routed
+    while IFS='|' read -r library text; do
+        file=$(grep "/${library}\.a$" "$list") || true
+        [ -n "$file" ] && grep -qaF "$text" "$file" \
+            || error "$(basename "$1") links a ${library}.a without \"${text}\": it was built before the patch."
+    done <<'EOF'
+libsmb2|Missing value for argument
+librtp_plugin|SDP refused: it would bypass the proxy
+libvlccore|0123456789ABCDEFabcdef:.
+libvlccore|%00%2E%2e%2F%2f%3F%3f%5C%5c
+libsecuretransport_plugin|SecTrustSetNetworkFetchAllowed
+EOF
+    # 0007 routes no mmsh: mms.c takes "MMSH" for another word and connects by itself. ⚠ "unsv" shows that this is the list.
+    routed=$(ar -p "$(grep '/libvlccore\.a$' "$list")" libvlccore_objc_la-netconf.o | strings)
+    grep -qx unsv <<< "$routed" || error "$(basename "$1"): the schemes that go to the proxy are no longer in libvlccore's netconf.o."
+    ! grep -qx mmsh <<< "$routed" || error "$(basename "$1") lets mmsh:// past the app's proxy."
 }
 
 # --- Step 1e: Patch LDFLAGS to include -isysroot ---
@@ -1322,6 +1359,7 @@ compile_libvlc() {
     cd "${BUILD_DIR}"
     verify_gpl_modules_out "${BUILDDIR}"
     verify_smb1_out "${BUILDDIR}"
+    verify_proxy_wall "${BUILDDIR}"
 
     local platform_end=$(date +%s)
     local platform_secs=$((platform_end - platform_start))
@@ -1357,6 +1395,7 @@ compile_libvlc_catalyst() {
     cd "${BUILD_DIR}"
     verify_gpl_modules_out "${BUILDDIR}"
     verify_smb1_out "${BUILDDIR}"
+    verify_proxy_wall "${BUILDDIR}"
 
     local platform_end=$(date +%s)
     local platform_secs=$((platform_end - platform_start))
