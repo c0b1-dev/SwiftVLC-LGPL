@@ -260,6 +260,17 @@ public final class PiPController: NSObject {
   @ObservationIgnored
   public var onRestoreUserInterface: (@MainActor (@escaping @MainActor (Bool) -> Void) -> Void)?
 
+  /// Asked when the user presses one of the PiP window's two skip
+  /// buttons, with the interval the button stands for (negative: back).
+  ///
+  /// Without it the controller seeks by time from ``Player/currentTime``.
+  /// Some media take no seek by time: a raw `.ts` file of unknown
+  /// duration accepts it and plays on where it was. An app that knows
+  /// how to move in such media does it here and returns `true`; with
+  /// `false` the controller seeks as if there were no hook.
+  @ObservationIgnored
+  public var onSkip: (@MainActor (Duration) -> Bool)?
+
   /// The layer that renders video frames for both the inline and PiP
   /// presentations.
   ///
@@ -987,6 +998,13 @@ public final class PiPController: NSObject {
     // Cancel any pending transient pause. Skip actions should not drive
     // libVLC through a pause → seek → resume cycle.
     cancelDeferredPause()
+
+    // The app moves the playback itself. The state observer brings the
+    // timebase along once the player's time has jumped.
+    if let onSkip, onSkip(.milliseconds(Int64((skipInterval.seconds * 1000).rounded()))) {
+      completionHandler()
+      return
+    }
 
     let currentMs = player.currentTime.milliseconds
     let durationMs = player.duration?.milliseconds ?? Int64.max

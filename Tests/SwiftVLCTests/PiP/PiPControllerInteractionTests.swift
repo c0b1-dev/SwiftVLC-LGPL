@@ -549,6 +549,45 @@ extension Integration {
       expectNoDifference(recorder.seekTargets, [8000])
     }
 
+    /// A file that takes no seek by time (a raw `.ts` of unknown duration):
+    /// the app moves the playback, and the controller must not seek too.
+    @Test
+    func `skip goes to the app that takes it`() {
+      let player = Player(instance: TestInstance.shared)
+      player._setStateForTesting(currentTime: .seconds(5), duration: .seconds(60))
+      let recorder = PlaybackRecorder()
+      let controller = PiPController(
+        player: player,
+        playbackDriver: recorder.driver,
+        pauseDebounce: .milliseconds(10)
+      )
+      var asked: [Duration] = []
+      controller.onSkip = { asked.append($0); return true }
+
+      controller._skipByIntervalForTesting(CMTime(seconds: 15, preferredTimescale: 1000))
+      controller._skipByIntervalForTesting(CMTime(seconds: -15, preferredTimescale: 1000))
+
+      expectNoDifference(asked, [.seconds(15), .seconds(-15)])
+      expectNoDifference(recorder.seekTargets, [])
+    }
+
+    @Test
+    func `skip the app leaves alone seeks by time`() {
+      let player = Player(instance: TestInstance.shared)
+      player._setStateForTesting(currentTime: .seconds(5), duration: .seconds(60))
+      let recorder = PlaybackRecorder()
+      let controller = PiPController(
+        player: player,
+        playbackDriver: recorder.driver,
+        pauseDebounce: .milliseconds(10)
+      )
+      controller.onSkip = { _ in false }
+
+      controller._skipByIntervalForTesting(CMTime(seconds: 3, preferredTimescale: 1000))
+
+      expectNoDifference(recorder.seekTargets, [8000])
+    }
+
     @Test
     func `playback delegate proxy forwards setPlaying to owner`() {
       let player = Player(instance: TestInstance.shared)
