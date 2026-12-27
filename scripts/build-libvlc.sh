@@ -668,6 +668,11 @@ fi
 
 VLC_SRC="${BUILD_DIR}/vlc"
 
+# VLC's build folder of every platform: gone, nothing compiled with earlier settings is linked again.
+clear_platform_build_dirs() {
+    rm -rf "${VLC_SRC}"/build-{iphoneos,iphonesimulator,appletvos,appletvsimulator,xros,xrsimulator,macosx,maccatalyst}-*
+}
+
 # --- Step 1b: Apply patches ---
 if [ -n "${PATCHES_DIR}" ] && [ -d "${PATCHES_DIR}" ]; then
     info "Applying patches from ${PATCHES_DIR}..."
@@ -856,6 +861,57 @@ verify_gpl_modules_out() {
         if grep -q "/lib${module}_plugin\.a$" "$list"; then found+=("$module"); fi
     done
     [ ${#found[@]} -eq 0 ] || error "VLC's GPL modules linked into $(basename "$1"): ${found[*]}."
+}
+
+# --- Step 1d3: SMB 1 stays out ---
+# VLC has two modules for smb://. Where smb2 (libsmb2: SMB 2 and 3) cannot open an address, dsm (libdsm) tries
+# it with SMB 1, which today's servers refuse and which neither signs nor encrypts. And while libdsm is there,
+# smb2 asks the whole home network for a server's name it cannot look up (NetBIOS broadcasts). Cobi Player
+# reads and writes the viewer's own network drive over SMB 2 and 3 only.
+patch_vlc_no_smb1() {
+    local BUILD_SH="${VLC_SRC}/extras/package/apple/build.sh"
+    local BUILD_CONF="${VLC_SRC}/extras/package/apple/build.conf"
+
+    if grep -q "SWIFTVLC_NO_SMB1" "$BUILD_SH"; then
+        info "SMB 1 (libdsm) already left out"
+        return 0
+    fi
+
+    info "Leaving SMB 1 (libdsm) out..."
+    python3 - "$BUILD_SH" "$BUILD_CONF" << 'PYEOF'
+import sys
+build_sh, build_conf = sys.argv[1:]
+
+def replace(path, old, new):
+    with open(path) as f:
+        content = f.read()
+    if content.count(old) != 1:
+        sys.exit(f"{old.strip()} not found exactly once in {path}")
+    with open(path, 'w') as f:
+        f.write(content.replace(old, new))
+
+replace(build_conf, '    --enable-libdsm\n', '    --disable-libdsm\n')
+anchor = 'VLC_CONFIG_OPTIONS=( "${VLC_CONFIG_OPTIONS_BASE[@]}" )\n'
+replace(build_sh, anchor, anchor
+    + '# SWIFTVLC_NO_SMB1: SMB 2 and 3 only (build-libvlc.sh, Step 1d3).\n'
+    + 'VLC_CONFIG_OPTIONS+=( "--disable-dsm" )\n')
+PYEOF
+
+    # ⚠ A tree that was built with it: VLC's build.sh links every library it finds among the installed
+    # contribs, and smb2's old objects call this one. libtasn1 is a contrib for libdsm alone.
+    rm -rf "${VLC_SRC}"/contrib/*/lib/{libdsm,libtasn1}.{a,la} \
+           "${VLC_SRC}"/contrib/*/lib/pkgconfig/{libdsm,libtasn1}.pc \
+           "${VLC_SRC}"/contrib/*/include/{bdsm,libtasn1.h} \
+           "${VLC_SRC}"/contrib/contrib-*/{.libdsm,.libtasn1}
+    clear_platform_build_dirs
+}
+patch_vlc_no_smb1
+
+# After verify_gpl_modules_out, which says whether the list is there at all.
+verify_smb1_out() {
+    if grep -qE '/libdsm(_plugin)?\.a$' "$1/static-lib/static-libs-list"; then
+        error "SMB 1 (libdsm) linked into $(basename "$1")."
+    fi
 }
 
 # --- Step 1e: Patch LDFLAGS to include -isysroot ---
@@ -1162,14 +1218,7 @@ PYEOF
     # per-target LIBTOOLFLAGS gets picked up. Also wipe per-platform build
     # dirs so their stale generated Makefiles are thrown away.
     rm -f "${VLC_SRC}/configure"
-    rm -rf "${VLC_SRC}"/build-iphoneos-* \
-           "${VLC_SRC}"/build-iphonesimulator-* \
-           "${VLC_SRC}"/build-appletvos-* \
-           "${VLC_SRC}"/build-appletvsimulator-* \
-           "${VLC_SRC}"/build-xros-* \
-           "${VLC_SRC}"/build-xrsimulator-* \
-           "${VLC_SRC}"/build-macosx-* \
-           "${VLC_SRC}"/build-maccatalyst-*
+    clear_platform_build_dirs
 
     info "Makefile.am files patched; configure + platform build dirs cleared"
 }
@@ -1272,6 +1321,7 @@ compile_libvlc() {
 
     cd "${BUILD_DIR}"
     verify_gpl_modules_out "${BUILDDIR}"
+    verify_smb1_out "${BUILDDIR}"
 
     local platform_end=$(date +%s)
     local platform_secs=$((platform_end - platform_start))
@@ -1306,6 +1356,7 @@ compile_libvlc_catalyst() {
 
     cd "${BUILD_DIR}"
     verify_gpl_modules_out "${BUILDDIR}"
+    verify_smb1_out "${BUILDDIR}"
 
     local platform_end=$(date +%s)
     local platform_secs=$((platform_end - platform_start))
