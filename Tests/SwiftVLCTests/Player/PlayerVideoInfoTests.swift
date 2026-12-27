@@ -17,6 +17,7 @@ extension Integration {
     func `fresh idle player reports no video output`() {
       let player = Player(instance: TestInstance.shared)
       #expect(player.videoSize == nil)
+      #expect(player.videoDisplaySize == nil)
       #expect(player.hasVideoOutput == false)
       #expect(player.activeVideoOutputs == 0)
     }
@@ -99,6 +100,30 @@ extension Integration {
 
       #expect(player.videoSize == CGSize(width: 64, height: 64))
       #expect(player.activeVideoOutputs >= 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `the display size counts the shape of the pixels`() async throws {
+      let player = Player(instance: TestInstance.makePlayback())
+      defer { player.stop() }
+
+      try player.play(Media(url: TestMedia.anamorphicURL))
+      try #require(await poll(until: { player.videoDisplaySize != nil }), "Waiting for: display size published")
+
+      #expect(player.videoSize == CGSize(width: 720, height: 576))
+      #expect(player.videoDisplaySize == CGSize(width: 1024, height: 576))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `the display size of a picture turned on its side`() async throws {
+      let player = Player(instance: TestInstance.makePlayback())
+      defer { player.stop() }
+
+      try player.play(Media(url: TestMedia.rotatedURL))
+      try #require(await poll(until: { player.videoDisplaySize != nil }), "Waiting for: display size published")
+
+      #expect(player.videoSize == CGSize(width: 96, height: 64))
+      #expect(player.videoDisplaySize == CGSize(width: 64, height: 96))
     }
 
     // MARK: - Audio-only media
