@@ -1,0 +1,51 @@
+Cobi fork patch 0014: no SDP while a proxy is set (patch 0007, part 2).
+
+Why: patch 0007 keeps everything on the app's proxy: http(s) goes to it,
+access_New() refuses the other network schemes, FFmpeg gets no protocols. One way
+past it was left. An http answer whose body is an SDP ("v=0") is not opened by an
+access but by a demuxer, and the one for it (modules/access/rtp/rtp.c) looks up the
+server the body names and opens UDP sockets itself: past the proxy, from the
+viewer's own address.
+
+It now refuses an SDP body while vlc_getProxyUrl() names a proxy, the test of 0007's
+line for FFmpeg. Without a proxy nothing changes. rtsp:// and rtp:// addresses are
+refused by their scheme already.
+
+Looked at once, every module with the capability "demux", "stream_filter",
+"stream_extractor" or "stream_directory" (66 source files), and every object file of
+the finished engine that calls a socket or name-lookup function: no other one of
+these modules does so by itself. HLS, DASH and Smooth fetch through VLC's http code
+(to the proxy); mkv, vobsub, archive and hds open further addresses through
+access_New(). ytdl would start the program yt-dlp, which fetches by itself, but this
+engine can start none, not on the Mac either ("Function not implemented").
+
+Needs 0007. Not upstream. Android's twin: patches/vlc/9014 in Cobi's android/libvlc
+(rtp, and live555, which this engine does not have).
+
+Measured on a Mac: for an SDP body fetched through the proxy the engine without this
+patch opened a UDP port and looked up the server's name; with it neither. Without a
+proxy it opens its port as before.
+
+diff --git a/modules/access/rtp/rtp.c b/modules/access/rtp/rtp.c
+index 5562478..d74b2da 100644
+--- a/modules/access/rtp/rtp.c
++++ b/modules/access/rtp/rtp.c
+@@ -291,6 +291,18 @@ static int OpenSDP(vlc_object_t *obj)
+     if (vlc_stream_Peek(demux->s, &peek, 3) < 3 || memcmp(peek, "v=0", 3))
+         return VLC_EGENERIC; /* not an SDP */
+ 
++    /* [Cobi 0014] Whatever an SDP body came over, it names the address to
++     * receive from: below, that name is looked up and UDP sockets are opened,
++     * past any proxy. While one is set, nothing of that happens (as in
++     * demux/avformat/demux.c, patch 0007). */
++    char *proxy = vlc_getProxyUrl("http://sdp.invalid/");
++    if (proxy != NULL)
++    {
++        free(proxy);
++        msg_Err(obj, "SDP refused: it would bypass the proxy");
++        return VLC_EGENERIC;
++    }
++
+     if (vlc_stream_GetSize(demux->s, &size))
+         size = 65536;
+     else if (size > 65536) {
