@@ -24,7 +24,7 @@ A Swift wrapper around [libVLC](https://www.videolan.org/vlc/libvlc.html) for iO
 >    plugin (patch 0008), each with a build guard that hard-fails if it reappears. Upstream's
 >    prebuilt binary contains them — linking that binary rules out App Store distribution, and
 >    nothing in the build warns you.
-> 2. **Eleven libVLC patches** (`scripts/patches/`, 0001 and 0003–0012; there is no 0002). The
+> 2. **Thirteen libVLC patches** (`scripts/patches/`, 0001 and 0003–0014; there is no 0002). The
 >    important one is **0004, "adopted layer"**: libVLC's native vout adopts an
 >    `AVSampleBufferDisplayLayer` owned by the host app. That is what makes VideoToolbox
 >    hardware decoding *and* Picture-in-Picture work at the same time — with the stock setup
@@ -37,10 +37,11 @@ A Swift wrapper around [libVLC](https://www.videolan.org/vlc/libvlc.html) for iO
 > `Vendor/libvlc.xcframework` (4.4 GB) is deliberately not in git.
 >
 > ⚠ A release asset is only as current as the patches it was built from. `libvlc-20261227`,
-> tagged at the merge that brings this text, contains `0001` and `0003`–`0012` and none of
+> tagged at the merge that brings this text, contains `0001` and `0003`–`0014` and none of
 > VLC's GPL modules: the 2026-12-27 build. Of its third-party libraries only libsmb2 was built
-> anew (6.3.2, patch 0011); the others are reused unchanged from the previous releases (see the
-> Xcode-update and automake notes below). `libvlc-20261220` contains `0001` and `0003`–`0009`,
+> anew (6.3.2, patches 0011 and 0013), and libdsm (SMB 1) is gone with libtasn1, which only it
+> used; the others are reused unchanged from the previous releases (see the Xcode-update and
+> automake notes below). `libvlc-20261220` contains `0001` and `0003`–`0009`,
 > `libvlc-20261121` `0001` and `0003`–`0008`, `libvlc-20261111` `0001` and `0003`–`0007`,
 > `libvlc-20260925` `0001`–`0006`. After changing a patch, rebuild
 > **and cut a new release** — otherwise
@@ -265,6 +266,10 @@ Expect a full `--all` build to take tens of minutes on Apple Silicon. The script
 > `contrib/contrib-*/toolchain.cmake` still names the old SDK, and CMake then stops on tvOS ("is not an
 > tvOS SDK"). Write the new SDK's path into it and give the file its old date back (`touch -r`): newer
 > than the other contribs' stamps, it would rebuild every one of them that uses CMake.
+>
+> ⚠ **A patch to a contrib** (0005, 0011, 0013) reaches a tree that has built that contrib only when it is
+> unpacked anew; the build goes on with the old library and says nothing. For libsmb2 remove
+> `contrib/contrib-*/smb2` and `contrib/contrib-*/.smb2` in `scripts/.build-libvlc/vlc` first.
 
 > ⚠ **A contrib that VideoLAN's mirror doesn't have** isn't downloaded on macOS 27.3: its `curl`
 > reports the mirror's 404 with exit code 0, so VLC's fallback to the library's own address never
@@ -368,7 +373,20 @@ with the same calls. ⚠ An app that calls the library itself needs the headers 
 proxy is set, one folder on a network drive may be read beside it, the one the app names with
 `vlc_darwin_SetProxyException()` (`NetworkProxy.setException(_:)`),
 `smb://host[:port]/share[/folder]/`. Only an address that begins with exactly that passes; every
-other `smb://` stays refused, a redirect's too, and http(s) always goes to the proxy.
+other `smb://` stays refused, a redirect's too, and http(s) always goes to the proxy. The host may hold
+only letters, digits and `-._~`, or be an IPv6 address in brackets (VLC decodes the address twice before
+libsmb2 takes it apart); any other folder means none, and an address with a query never passes.
+
+`scripts/patches/0013-smb2-argument-without-value.patch`: libsmb2's own fix of 2026-07-19 (in 7.0.0, not in
+a 6.3 release). `smb://host/share/x?sec`, `?vers` and `?timeout` ended the process, in 6.1 too.
+
+`scripts/patches/0014-no-sdp-while-a-proxy-is-set.patch` (not upstream; needs 0007): an http answer whose
+body is an SDP is opened by VLC's `rtp` module, which looks up the server the body names and opens UDP
+sockets itself, past the app's proxy. While a proxy is set it refuses an SDP.
+
+**SMB 1** is left out without a patch: `build-libvlc.sh` switches off the contrib libdsm and VLC's `dsm`
+module and checks each slice's `static-libs-list` afterwards. VLC tried it wherever SMB 2 and 3 failed, and
+with libdsm there it asked the whole home network for a server's name it could not look up.
 
 **VLC's GPL modules** are left out without a patch: `build-libvlc.sh` adds `VLC_GPL_MODULES` to
 the removal list of VLC's own `extras/package/apple/build.sh`, which deletes their plugins before
@@ -376,7 +394,7 @@ it writes the static module list, and checks each slice's `static-libs-list` aft
 Player's `Scripts/check-engine-gpl-free.sh` refuses an engine with any of them, by their
 descriptions.
 
-⚠ The numbers `0007` to `0012` are this fork's own sequence. Upstream harflabs/SwiftVLC numbers its patches
+⚠ The numbers `0007` to `0014` are this fork's own sequence. Upstream harflabs/SwiftVLC numbers its patches
 independently and has an unrelated `0007-rapid-set-media-ownership.patch` (and 0002–0064 by now).
 The file names differ, so nothing collides on disk, but "patch 0007" means different things in
 the two repositories; when merging upstream's patch set, renumber ours rather than theirs.
@@ -404,7 +422,7 @@ cd Vendor && ditto -c -k --norsrc --noextattr --keepParent libvlc.xcframework \
 git switch cobiplayer-lgpl && git merge --no-ff <work-branch>   # README already names the release
 git push origin cobiplayer-lgpl
 gh release create libvlc-YYYYMMDD --repo c0b1-dev/SwiftVLC-LGPL \
-  --target "$(git rev-parse cobiplayer-lgpl)" --title libvlc-YYYYMMDD --notes "Patches 0001, 0003–0012 …" \
+  --target "$(git rev-parse cobiplayer-lgpl)" --title libvlc-YYYYMMDD --notes "Patches 0001, 0003–0014 …" \
   Vendor/libvlc.xcframework.zip Vendor/libvlc.xcframework.zip.sha256
 ```
 
