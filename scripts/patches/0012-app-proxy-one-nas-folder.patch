@@ -18,7 +18,11 @@ again before libsmb2 takes it apart: "nas%2540other" would become a login and th
 host "other". So the host may hold only letters, digits and "-._~", or be an IPv6
 address in brackets (its zone as "%25en0"). Anything that is no such folder (an
 empty share, a login, a query, a fragment, another scheme) means none. An address
-with a query ('?', "%3F") never passes: libsmb2 would take it as arguments.
+with a query never passes: libsmb2 would take it as arguments. Nor does a folder
+or an address that opens another one than it says: an encoded '/', NUL or '?'
+would move its parts, a '%' without its two digits makes VLC encode all the
+others again (another name), and ".." leads out of the folder, with '\' for '/'
+as well.
 
 What it does not touch: where http and https go. They are routed before this is
 asked, and always to the proxy. With no folder named the engine behaves as with
@@ -29,8 +33,9 @@ Needs 0007. Not upstream. Android's twin: patches/vlc/9012 in Cobi's android/lib
 
 Measured on a Mac with a share and a proxy of its own: a film in the named folder
 plays, also while the proxy is dead; another folder, another server, a host behind a
-login, a redirect to smb or rtsp, an address with a query and 17 strings that are no
-such folder are refused; http goes to the proxy.
+login, a redirect to smb or rtsp, an address with a query, with a '%' that stands
+alone or with "..", and 20 strings that are no such folder are refused; http goes
+to the proxy.
 
 diff --git a/include/vlc_network.h b/include/vlc_network.h
 index 858924a..34d074b 100644
@@ -56,10 +61,10 @@ index 858924a..34d074b 100644
  
  # ifdef __cplusplus
 diff --git a/src/darwin/netconf.m b/src/darwin/netconf.m
-index 8ff4c13..381cd80 100644
+index 36133ab..4bbc4d1 100644
 --- a/src/darwin/netconf.m
 +++ b/src/darwin/netconf.m
-@@ -122,6 +122,76 @@ bool vlc_darwin_AppProxyAllowsScheme(const char *scheme)
+@@ -126,6 +126,101 @@ bool vlc_darwin_AppProxyAllowsScheme(const char *scheme)
                  || scheme_in(scheme, len, app_proxy_local);
  }
  
@@ -72,6 +77,31 @@ index 8ff4c13..381cd80 100644
 + * reach is that drive (some servers follow ".." out of the folder). http and
 + * https are not asked here: they always go to the proxy. */
 +static char *app_proxy_folder = NULL; /* under app_proxy_lock */
++
++/* Whether an address opens just what it says. smb2.c decodes the whole of it
++ * before libsmb2 takes it apart: an encoded '/' or NUL would leave the share
++ * empty, an encoded '?' begin arguments. Where a '%' stands alone, VLC encodes
++ * every one of them once more: "My%20Share" would be asked for by just that
++ * name. And ".." leads out of a folder, '\' being another '/' to SMB. */
++static bool app_proxy_address_plain(const char *text)
++{
++    if (strchr(text, '\\') != NULL)
++        return false;
++    for (const char *up = text; (up = strstr(up, "/..")) != NULL; up += 3)
++        if (up[3] == '/' || up[3] == '\0')
++            return false;
++
++    while ((text = strchr(text, '%')) != NULL)
++    {
++        if (strspn(text + 1, "0123456789ABCDEFabcdef") < 2)
++            return false;
++        const char letter[] = { '%', text[1], text[2], '\0' };
++        if (strstr("%00%2E%2e%2F%2f%3F%3f%5C%5c", letter) != NULL)
++            return false;
++        text += 3;
++    }
++    return true;
++}
 +
 +/* "smb://host[:port]/share[/folder]/" and nothing else, letter by letter. The
 + * host may hold nothing that reads differently once it is decoded: smb2.c
@@ -104,7 +134,8 @@ index 8ff4c13..381cd80 100644
 +
 +    /* a share of at least one letter, no query, no fragment, '/' at the end */
 +    return p[0] == '/' && p[1] != '/' && p[1] != '\0'
-+        && strpbrk(p, "?#") == NULL && p[strlen(p) - 1] == '/';
++        && strpbrk(p, "?#") == NULL && p[strlen(p) - 1] == '/'
++        && app_proxy_address_plain(p);
 +}
 +
 +void vlc_darwin_SetProxyException(const char *folder)
@@ -120,10 +151,9 @@ index 8ff4c13..381cd80 100644
 +
 +bool vlc_darwin_AppProxyExcepts(const char *url)
 +{
-+    /* What follows a '?' libsmb2 takes as arguments, and smb2.c decodes "%3F"
-+     * to one. No recording's address has any. */
-+    if (strchr(url, '?') != NULL || strstr(url, "%3F") != NULL
-+     || strstr(url, "%3f") != NULL)
++    /* What follows a '?' libsmb2 takes as arguments. No recording's address has
++     * any, and in each a '%' of its name is written "%25". */
++    if (strchr(url, '?') != NULL || !app_proxy_address_plain(url))
 +        return false;
 +
 +    os_unfair_lock_lock(&app_proxy_lock);
