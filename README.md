@@ -267,10 +267,6 @@ Expect a full `--all` build to take tens of minutes on Apple Silicon. The script
 > tvOS SDK"). Write the new SDK's path into it and give the file its old date back (`touch -r`): newer
 > than the other contribs' stamps, it would rebuild every one of them that uses CMake.
 >
-> ⚠ **A patch to a contrib** (0005, 0011, 0013) reaches a tree that has built that contrib only when it is
-> unpacked anew; the build goes on with the old library and says nothing. For libsmb2 remove
-> `contrib/contrib-*/smb2` and `contrib/contrib-*/.smb2` in `scripts/.build-libvlc/vlc` first.
-
 > ⚠ **A contrib that VideoLAN's mirror doesn't have** isn't downloaded on macOS 27.3: its `curl`
 > reports the mirror's 404 with exit code 0, so VLC's fallback to the library's own address never
 > runs, and the build stops at the checksum ("No such file or directory"). Put the archive into
@@ -285,7 +281,7 @@ Expect a full `--all` build to take tens of minutes on Apple Silicon. The script
 
 ### Source patches
 
-VLC master requires a few local patches for SwiftVLC's supported Apple toolchains. The script applies them in-tree on every invocation, idempotently:
+VLC master requires a few local patches for SwiftVLC's supported Apple toolchains. The script applies them in-tree on every invocation, idempotently (what `scripts/patches` puts in: see the end of this section):
 
 1. **Mac Catalyst.** Teaches VLC's build system the `macabi` target triple and guards OpenGLES-only code paths.
 2. **visionOS deployment target.** Adds the `xros` target triple so object files are stamped with visionOS 2.0 instead of the installed SDK version.
@@ -313,11 +309,16 @@ Player's per-profile VPN connection) sets one with `vlc_darwin_SetProxyUrl()`, w
 
 - `http://` goes to it in absolute form and `https://` as `CONNECT host:port`, by name; so do
   HLS/DASH segments and the legacy HTTP-based schemes libVLC switches to by itself (`icyx` for
-  ICY radio answers, `unsv`, `itpc`, `mmsh` for "Pragma: features").
+  ICY radio answers, `unsv`, `itpc`).
 - Every other network scheme is refused in one place (`access_New` in `src/input/access.c`),
   the first URL as much as one a redirect leads to (`rtsp`, `ftp`, `smb`, …); local schemes such
   as `file` still work. FFmpeg gets an empty `protocol_whitelist`, so its own HLS demuxer can't
   fetch segments past the proxy (measured: without it, it does).
+- No spelling of a scheme gets past that: `mmsh` is refused since 2026-12-27, because VLC's mms module
+  takes "MMSH" for another word and connects by itself.
+- `https://` through a proxy works at all: VLC hands the tunnel a wrong pointer as its logger, and every
+  such address ended the process (VLC's master of July 2026 still has it). The server has to send its
+  whole certificate chain: the system may fetch nothing that is missing, it would do so past the proxy.
 - A login in the URL (`http://user:pass@127.0.0.1:port`, percent-encoded) goes to the proxy as
   Basic `Proxy-Authorization` on every request and nowhere else: a keep-alive connection opened
   another way is dropped, not reused. The debug log shows only request lines. Cobi Player gives
@@ -375,7 +376,8 @@ proxy is set, one folder on a network drive may be read beside it, the one the a
 `smb://host[:port]/share[/folder]/`. Only an address that begins with exactly that passes; every
 other `smb://` stays refused, a redirect's too, and http(s) always goes to the proxy. The host may hold
 only letters, digits and `-._~`, or be an IPv6 address in brackets (VLC decodes the address twice before
-libsmb2 takes it apart); any other folder means none, and an address with a query never passes.
+libsmb2 takes it apart); any other folder means none, and an address with a query never passes. Nor does one
+that opens another share or folder than it says (`..`, `%2F`, `%00`, a `%` without its two digits).
 
 `scripts/patches/0013-smb2-argument-without-value.patch`: libsmb2's own fix of 2026-07-19 (in 7.0.0, not in
 a 6.3 release). `smb://host/share/x?sec`, `?vers` and `?timeout` ended the process, in 6.1 too.
@@ -384,9 +386,13 @@ a 6.3 release). `smb://host/share/x?sec`, `?vers` and `?timeout` ended the proce
 body is an SDP is opened by VLC's `rtp` module, which looks up the server the body names and opens UDP
 sockets itself, past the app's proxy. While a proxy is set it refuses an SDP.
 
+Cobi Player's `openspec/changes/recording-places/probe/run.sh` asks a built engine what it opens beside the proxy
+(0007 and 0012 to 0014), in half a minute.
+
 **SMB 1** is left out without a patch: `build-libvlc.sh` switches off the contrib libdsm and VLC's `dsm`
-module and checks each slice's `static-libs-list` afterwards. VLC tried it wherever SMB 2 and 3 failed, and
-with libdsm there it asked the whole home network for a server's name it could not look up.
+module and checks each slice's `static-libs-list` afterwards. VLC tried it where SMB 2 and 3 failed for
+another reason than the network, and with libdsm there it asked the whole home network for a server's name it
+could not look up.
 
 **VLC's GPL modules** are left out without a patch: `build-libvlc.sh` adds `VLC_GPL_MODULES` to
 the removal list of VLC's own `extras/package/apple/build.sh`, which deletes their plugins before
@@ -400,6 +406,15 @@ The file names differ, so nothing collides on disk, but "patch 0007" means diffe
 the two repositories; when merging upstream's patch set, renumber ours rather than theirs.
 
 `git reset --hard` only runs when HEAD is not at `VLC_HASH`, so the patches and per-platform build dirs survive repeated runs.
+What `scripts/patches` has put into the tree is noted there (`refs/swiftvlc/patches`). A run applies only what has changed
+since, and builds a contrib again whose patch did (0005, 0011, 0013). If it says that the tree does not fit or lacks a patch
+(edited by hand, or patched before 2026-12-27, when there was no such note), put the tree back and run it again; VLC is
+then compiled anew, the contribs stay:
+
+```bash
+cd scripts/.build-libvlc/vlc
+git reset --hard && git clean -fd contrib/src modules src && git update-ref -d refs/swiftvlc/patches
+```
 
 ## Releasing
 
