@@ -1,0 +1,57 @@
+Cobi fork patch 0018: the hardware decoder's count of its pictures stays right.
+
+Why: VLC counts the pictures it has handed to VideoToolbox, and its decoder waits while
+there are too many (modules/codec/videotoolbox). It read whether one was a field or a
+whole picture after it had handed it over, from memory the callback may have freed by
+then. Something else in it, and one was added where two had been taken off: the count
+went from 0 to 255, and the decoder waited for ever. No picture came any more, and
+neither did a stop. Both values are read before now.
+
+Not upstream: still so in VLC's master of 2026-12-28. No twin: Android has no
+VideoToolbox.
+
+Measured on a Mac under the address sanitizer, which overwrites what is freed, twelve at
+a time: a radio that broke off within its first picture and was asked again stood still
+in 26 of 384 runs, with this in none of 1,104. Without the sanitizer in none of 108.
+
+diff --git a/modules/codec/videotoolbox/decoder.c b/modules/codec/videotoolbox/decoder.c
+index d09ada7a8a..d17a4f463e 100644
+--- a/modules/codec/videotoolbox/decoder.c
++++ b/modules/codec/videotoolbox/decoder.c
+@@ -1971,7 +1971,12 @@ static int DecodeBlock(decoder_t *p_dec, block_t *p_block)
+         goto skip;
+     }
+ 
+-    pic_pacer_WaitAllocatableSlot(p_sys->pic_pacer, p_info->b_field);
++    /* [Cobi 0018] Read now: the callback may have freed p_info when the call below
++     * returns. A wrong count here, and this thread waits for ever, the stop too. */
++    const bool b_field = p_info->b_field;
++    const vlc_tick_t pts = p_info->pts;
++
++    pic_pacer_WaitAllocatableSlot(p_sys->pic_pacer, b_field);
+ 
+     VTDecodeInfoFlags flagOut;
+     VTDecodeFrameFlags decoderFlags = kVTDecodeFrame_EnableAsynchronousDecompression;
+@@ -1983,11 +1988,11 @@ static int DecodeBlock(decoder_t *p_dec, block_t *p_block)
+     enum vtsession_status vtsession_status;
+     if (HandleVTStatus(p_dec, status, &vtsession_status) == VLC_SUCCESS)
+     {
+-        pic_pacer_AccountScheduledDecode(p_sys->pic_pacer, p_info->b_field);
++        pic_pacer_AccountScheduledDecode(p_sys->pic_pacer, b_field);
+ 
+         if(p_sys->decoder_state != STATE_DECODER_STARTED)
+         {
+-            msg_Dbg(p_dec, "session accepted first frame %"PRId64, p_info->pts);
++            msg_Dbg(p_dec, "session accepted first frame %"PRId64, pts);
+             p_sys->decoder_state = STATE_DECODER_STARTED;
+         }
+         if (p_block->i_flags & BLOCK_FLAG_END_OF_SEQUENCE)
+@@ -1995,7 +2000,7 @@ static int DecodeBlock(decoder_t *p_dec, block_t *p_block)
+     }
+     else
+     {
+-        msg_Dbg(p_dec, "session rejected frame %"PRId64" with status %d", p_info->pts, (int)status);
++        msg_Dbg(p_dec, "session rejected frame %"PRId64" with status %d", pts, (int)status);
+         p_sys->sync_state = p_sys->start_sync_state;
+         vlc_mutex_lock(&p_sys->lock);
+         p_sys->vtsession_status = vtsession_status;

@@ -27,10 +27,10 @@ vlc_darwin_SetProxyUrl(). While it is set:
   plain-http request (connmgr.c). connmgr.c looks the proxy up once per
   request and remembers which proxy a keep-alive connection was opened
   through, so a connection from before a proxy change is dropped, not reused.
-  The old module (http.c) asks again by itself when a radio breaks off: it does
-  so only while its route is the one it was opened with. So no request goes past
-  a newly set proxy, and the login never reaches an origin. A proxy URL that
-  can't be read fails the request.
+  The old module (http.c) asks again by itself when a radio breaks off, and after
+  a login that was typed: it does so only while its route is the one it was
+  opened with. So no request goes past a newly set proxy, and the login never
+  reaches an origin. A proxy URL that can't be read fails the request.
 - The proxy's answer to a CONNECT is let go of once the tunnel stands. VLC kept
   it for good, some 144 bytes for every connection.
 - https works at all: VLC hands the tunnel its TLS client where a logger is
@@ -77,7 +77,7 @@ index bf5b9734b6..858924a0f6 100644
  }
  # endif
 diff --git a/modules/access/http.c b/modules/access/http.c
-index 5e56a4ffc4..71250cc584 100644
+index 5e56a4ffc4..bfd14e60c5 100644
 --- a/modules/access/http.c
 +++ b/modules/access/http.c
 @@ -97,6 +97,7 @@ typedef struct
@@ -88,7 +88,27 @@ index 5e56a4ffc4..71250cc584 100644
  
      /* */
      int        i_code;
-@@ -149,6 +150,7 @@ static int Open( vlc_object_t *p_this )
+@@ -131,6 +132,19 @@ static void Disconnect( stream_t * );
+ static int AuthCheckReply( stream_t *p_access, const char *psz_header,
+                            vlc_url_t *p_url, vlc_http_auth_t *p_auth );
+ 
++/* [Cobi 0007] A server that is asked again is asked the way it was opened, or
++ * not at all: the app may have set another proxy since, or its first. */
++static bool IsSameRoute( stream_t *p_access )
++{
++    access_sys_t *p_sys = p_access->p_sys;
++    char *psz = vlc_getProxyUrl( p_access->psz_url );
++    const bool b_same = psz == NULL ? p_sys->psz_route == NULL
++                      : p_sys->psz_route != NULL
++                     && !strcmp( psz, p_sys->psz_route );
++    free( psz );
++    return b_same;
++}
++
+ /*****************************************************************************
+  * Open:
+  *****************************************************************************/
+@@ -149,6 +163,7 @@ static int Open( vlc_object_t *p_this )
      p_sys->stream = NULL;
      p_sys->b_proxy = false;
      p_sys->psz_proxy_passbuf = NULL;
@@ -96,7 +116,7 @@ index 5e56a4ffc4..71250cc584 100644
      p_sys->psz_mime = NULL;
      p_sys->b_icecast = false;
      p_sys->psz_location = NULL;
-@@ -222,10 +224,11 @@ static int Open( vlc_object_t *p_this )
+@@ -222,10 +237,11 @@ static int Open( vlc_object_t *p_this )
      psz = vlc_getProxyUrl(psz_url);
      if( psz != NULL )
      {
@@ -110,7 +130,16 @@ index 5e56a4ffc4..71250cc584 100644
  
          psz = var_InheritString( p_access, "http-proxy-pwd" );
          if( psz )
-@@ -350,6 +353,7 @@ error:
+@@ -306,7 +322,7 @@ connect:
+         {
+             p_sys->psz_username = strdup(credential.psz_username);
+             p_sys->psz_password = strdup(credential.psz_password);
+-            if (!p_sys->psz_username || !p_sys->psz_password)
++            if (!p_sys->psz_username || !p_sys->psz_password || !IsSameRoute( p_access ))
+                 goto disconnect;
+             msg_Err( p_access, "retrying with user=%s", p_sys->psz_username );
+             p_sys->url.psz_username = p_sys->psz_username;
+@@ -350,6 +366,7 @@ error:
      if( p_sys->b_proxy )
          vlc_UrlClean( &p_sys->proxy );
      free( p_sys->psz_proxy_passbuf );
@@ -118,7 +147,7 @@ index 5e56a4ffc4..71250cc584 100644
      free( p_sys->psz_mime );
      free( p_sys->psz_location );
      free( p_sys->psz_user_agent );
-@@ -372,6 +376,7 @@ static void Close( vlc_object_t *p_this )
+@@ -372,6 +389,7 @@ static void Close( vlc_object_t *p_this )
      if( p_sys->b_proxy )
          vlc_UrlClean( &p_sys->proxy );
  
@@ -126,23 +155,16 @@ index 5e56a4ffc4..71250cc584 100644
      free( p_sys->psz_mime );
      free( p_sys->psz_location );
  
-@@ -433,7 +438,14 @@ static ssize_t Read( stream_t *p_access, void *p_buffer, size_t i_len )
+@@ -433,7 +451,7 @@ static ssize_t Read( stream_t *p_access, void *p_buffer, size_t i_len )
      if( i_read == 0 )
      {
          Disconnect( p_access );
 -        if( p_sys->b_reconnect )
-+        /* [Cobi 0007] Asked again it goes the way it was opened, or not at all:
-+         * the app may have set another proxy since, or its first. */
-+        char *psz = vlc_getProxyUrl( p_access->psz_url );
-+        const bool b_same_route = psz == NULL ? p_sys->psz_route == NULL
-+                                : p_sys->psz_route != NULL
-+                               && !strcmp( psz, p_sys->psz_route );
-+        free( psz );
-+        if( p_sys->b_reconnect && b_same_route )
++        if( p_sys->b_reconnect && IsSameRoute( p_access ) )
          {
              msg_Dbg( p_access, "got disconnected, trying to reconnect" );
              if( Connect( p_access ) )
-@@ -714,7 +726,9 @@ static int Connect( stream_t *p_access )
+@@ -714,7 +732,9 @@ static int Connect( stream_t *p_access )
          return -1;
      }
  

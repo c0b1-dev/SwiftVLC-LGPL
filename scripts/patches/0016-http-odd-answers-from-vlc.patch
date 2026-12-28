@@ -1,8 +1,8 @@
 Cobi fork patch 0016: VLC's own fixes of November 2026 for odd http answers.
 
 Why: a server's answer could keep a thread at full speed for ever, which no stop ended,
-or end the app. VLC has mended these three since the commit this fork is built from;
-they are here as upstream has them:
+or end the app. VLC has mended these since the commit this fork is built from; they are
+here as upstream has them:
 
 - aca353db5949: a quote that never closes in "Connection", "Transfer-Encoding",
   "WWW-Authenticate" or "Accept-Ranges" was read again and again.
@@ -11,6 +11,8 @@ they are here as upstream has them:
 - e463a04c9d88: an HTTP/2 answer with empty header frames: the same memory was freed
   twice, where realloc() to no size frees it and returns NULL. Android's does, Apple's
   does not; it is here so that both engines have the same code.
+- 8879ee7bdc47: the length of a chunk's first line was counted in a type too small for
+  one of 2 GB and more.
 
 Drop it when VLC_HASH is of December 2026 or later. Android's twin: patches/vlc/9016
 in Cobi's android/libvlc.
@@ -19,6 +21,22 @@ Measured on a Mac: 210 of 3,446 odd answers never came to an end, and an HTTP/2 
 of our own ended the process, with empty headers only under the address sanitizer (its
 realloc() does as Android's). With this none does, nor do 1,500 other HTTP/2 answers.
 
+diff --git a/modules/access/http/chunked.c b/modules/access/http/chunked.c
+index da993a382f..56dd938451 100644
+--- a/modules/access/http/chunked.c
++++ b/modules/access/http/chunked.c
+@@ -107,9 +107,9 @@ static block_t *vlc_chunked_read(struct vlc_http_stream *stream)
+             return vlc_chunked_fatal(s);
+         }
+ 
+-        int end;
++        ptrdiff_t end;
+ 
+-        if (sscanf(line, "%" SCNxMAX "%n", &s->chunk_length, &end) < 1
++        if (sscanf(line, "%" SCNxMAX "%tn", &s->chunk_length, &end) < 1
+          || (line[end] != '\0' && line[end] != ';' /* ignore extension(s) */))
+             s->chunk_length = UINTMAX_MAX;
+ 
 diff --git a/modules/access/http/h2frame.c b/modules/access/http/h2frame.c
 index 08dad7ef9d..bad47439aa 100644
 --- a/modules/access/http/h2frame.c
