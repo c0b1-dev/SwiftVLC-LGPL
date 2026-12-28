@@ -26,9 +26,13 @@ vlc_darwin_SetProxyUrl(). While it is set:
   (tunnel.c; now fails the CONNECT if it can't be added) and on every
   plain-http request (connmgr.c). connmgr.c looks the proxy up once per
   request and remembers which proxy a keep-alive connection was opened
-  through, so a connection from before a proxy change is dropped, not reused:
-  no request goes past a newly set proxy, and the login never reaches an
-  origin. A proxy URL that can't be read fails the request.
+  through, so a connection from before a proxy change is dropped, not reused.
+  The old module (http.c) asks again by itself when a radio breaks off: it does
+  so only while its route is the one it was opened with. So no request goes past
+  a newly set proxy, and the login never reaches an origin. A proxy URL that
+  can't be read fails the request.
+- The proxy's answer to a CONNECT is let go of once the tunnel stands. VLC kept
+  it for good, some 144 bytes for every connection.
 - https works at all: VLC hands the tunnel its TLS client where a logger is
   wanted (since 2019, still so in its master of July 2026), and the tunnel's
   first message ended the process. Without a proxy nothing gets there.
@@ -73,10 +77,26 @@ index bf5b9734b6..858924a0f6 100644
  }
  # endif
 diff --git a/modules/access/http.c b/modules/access/http.c
-index 5e56a4ffc4..bc15580a8d 100644
+index 5e56a4ffc4..71250cc584 100644
 --- a/modules/access/http.c
 +++ b/modules/access/http.c
-@@ -222,7 +222,8 @@ static int Open( vlc_object_t *p_this )
+@@ -97,6 +97,7 @@ typedef struct
+     vlc_url_t  proxy;
+     vlc_http_auth_t proxy_auth;
+     char       *psz_proxy_passbuf;
++    char       *psz_route; /* [Cobi 0007] the proxy it was opened through, or NULL */
+ 
+     /* */
+     int        i_code;
+@@ -149,6 +150,7 @@ static int Open( vlc_object_t *p_this )
+     p_sys->stream = NULL;
+     p_sys->b_proxy = false;
+     p_sys->psz_proxy_passbuf = NULL;
++    p_sys->psz_route = NULL;
+     p_sys->psz_mime = NULL;
+     p_sys->b_icecast = false;
+     p_sys->psz_location = NULL;
+@@ -222,10 +224,11 @@ static int Open( vlc_object_t *p_this )
      psz = vlc_getProxyUrl(psz_url);
      if( psz != NULL )
      {
@@ -85,8 +105,44 @@ index 5e56a4ffc4..bc15580a8d 100644
 +         * Its host and port are logged below. */
          p_sys->b_proxy = true;
          vlc_UrlParse( &p_sys->proxy, psz );
-         free( psz );
-@@ -714,7 +715,9 @@ static int Connect( stream_t *p_access )
+-        free( psz );
++        p_sys->psz_route = psz;
+ 
+         psz = var_InheritString( p_access, "http-proxy-pwd" );
+         if( psz )
+@@ -350,6 +353,7 @@ error:
+     if( p_sys->b_proxy )
+         vlc_UrlClean( &p_sys->proxy );
+     free( p_sys->psz_proxy_passbuf );
++    free( p_sys->psz_route );
+     free( p_sys->psz_mime );
+     free( p_sys->psz_location );
+     free( p_sys->psz_user_agent );
+@@ -372,6 +376,7 @@ static void Close( vlc_object_t *p_this )
+     if( p_sys->b_proxy )
+         vlc_UrlClean( &p_sys->proxy );
+ 
++    free( p_sys->psz_route );
+     free( p_sys->psz_mime );
+     free( p_sys->psz_location );
+ 
+@@ -433,7 +438,14 @@ static ssize_t Read( stream_t *p_access, void *p_buffer, size_t i_len )
+     if( i_read == 0 )
+     {
+         Disconnect( p_access );
+-        if( p_sys->b_reconnect )
++        /* [Cobi 0007] Asked again it goes the way it was opened, or not at all:
++         * the app may have set another proxy since, or its first. */
++        char *psz = vlc_getProxyUrl( p_access->psz_url );
++        const bool b_same_route = psz == NULL ? p_sys->psz_route == NULL
++                                : p_sys->psz_route != NULL
++                               && !strcmp( psz, p_sys->psz_route );
++        free( psz );
++        if( p_sys->b_reconnect && b_same_route )
+         {
+             msg_Dbg( p_access, "got disconnected, trying to reconnect" );
+             if( Connect( p_access ) )
+@@ -714,7 +726,9 @@ static int Connect( stream_t *p_access )
          return -1;
      }
  
@@ -345,7 +401,7 @@ index 930f5a5fac..be69320d85 100644
      free(payload);
  
 diff --git a/modules/access/http/tunnel.c b/modules/access/http/tunnel.c
-index 5fb0b1da3c..58d3de87a6 100644
+index 5fb0b1da3c..c0672c6023 100644
 --- a/modules/access/http/tunnel.c
 +++ b/modules/access/http/tunnel.c
 @@ -54,9 +54,14 @@ static struct vlc_http_msg *vlc_http_tunnel_open(struct vlc_http_conn *conn,
@@ -366,6 +422,28 @@ index 5fb0b1da3c..58d3de87a6 100644
  
      struct vlc_http_stream *stream = vlc_http_stream_open(conn, req, false);
  
+@@ -113,6 +118,9 @@ static int vlc_tls_ProxyShutdown(vlc_tls_t *tls, bool duplex)
+ {
+     vlc_tls_proxy_t *proxy = (vlc_tls_proxy_t *)tls;
+ 
++    /* [Cobi 0007] The tunnel stands, the socket is the TLS session's. */
++    if (proxy->sock == NULL)
++        return 0;
+     return vlc_tls_Shutdown(proxy->sock, duplex);
+ }
+ 
+@@ -204,6 +212,11 @@ vlc_tls_t *vlc_https_connect_proxy(void *ctx, vlc_tls_client_t *creds,
+     if (resp == NULL)
+         goto error;
+ 
++    /* [Cobi 0007] The answer holds conn and psock, VLC never let go of them.
++     * ⚠ Without the socket: closing them would shut the tunnel. */
++    psock->sock = NULL;
++    vlc_http_msg_destroy(resp);
++
+     vlc_tls_t *tls;
+     const char *alpn[] = { "h2", "http/1.1", NULL };
+     char *alp;
 diff --git a/modules/access/mms/mmsh.c b/modules/access/mms/mmsh.c
 index 7dc8149a1d..d89b14b606 100644
 --- a/modules/access/mms/mmsh.c
