@@ -933,7 +933,7 @@ verify_smb1_out() {
 # While Cobi Player's own connection is on, nothing may go past its proxy (patches 0007, 0012 to 0014). A slice that links an
 # older library or object builds and plays all the same, so each is asked for what only the patched source has.
 # What leaves no text only Cobi Player's trial of the built engine shows (README, "Own patches"): 0007's part for
-# https, 0015 to 0017; 0018 shows under the address sanitizer only.
+# https, 0015 to 0017; 0018 shows under the address sanitizer only, 0019 in check-paused-seek.sh.
 verify_proxy_wall() {
     local list="$1/static-lib/static-libs-list" library text file routed
     while IFS='|' read -r library text; do

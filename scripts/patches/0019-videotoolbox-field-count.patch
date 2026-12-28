@@ -15,8 +15,9 @@ from different places of the stream, and one that contradicts itself has them ap
   H.264, an interlaced frame whose picture
   timing says a field (pic_struct 1, 2)              2        1   waits for ever
 
-The last two are a stream's own mistake, but any channel or film can make it. Counted in
-by the picture's own number now, too. For the first four that is the number it was.
+The last two are a stream's own mistake, but any channel or film can make it. (pacer.c does
+not include config.h, so its assert is in a release build, too.) Counted in by the
+picture's own number now. For the first four that is the number it was.
 
 Not upstream: still so in VLC's master of 2026-12-28. No twin: Android has no
 VideoToolbox.
