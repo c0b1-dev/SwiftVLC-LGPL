@@ -24,22 +24,23 @@ A Swift wrapper around [libVLC](https://www.videolan.org/vlc/libvlc.html) for iO
 >    plugin (patch 0008), each with a build guard that hard-fails if it reappears. Upstream's
 >    prebuilt binary contains them — linking that binary rules out App Store distribution, and
 >    nothing in the build warns you.
-> 2. **Fifteen libVLC patches** (`scripts/patches/`, 0001 and 0003–0016; there is no 0002). The
+> 2. **Seventeen libVLC patches** (`scripts/patches/`, 0001 and 0003–0018; there is no 0002). The
 >    important one is **0004, "adopted layer"**: libVLC's native vout adopts an
 >    `AVSampleBufferDisplayLayer` owned by the host app. That is what makes VideoToolbox
 >    hardware decoding *and* Picture-in-Picture work at the same time — with the stock setup
 >    you get one or the other. **0006** backports an upstream MP4 seek fix that the pinned
 >    revision predates, **0007** lets the app set a proxy for libVLC's http modules, **0008**
 >    takes the GPL yadif out, **0010** repairs recording a stream that plays, **0015** and **0016**
->    keep an odd http answer from ending the app (see below).
+>    keep an odd http answer from ending the app, and with **0017** and **0018** a stop comes back
+>    (see below).
 >
 > Fetch the prebuilt engine with `./scripts/setup-dev.sh`, which pulls from **this fork's**
 > releases. Building it yourself takes about 20 minutes: `./scripts/build-libvlc.sh`.
 > `Vendor/libvlc.xcframework` (4.4 GB) is deliberately not in git.
 >
 > ⚠ A release asset is only as current as the patches it was built from. `libvlc-20261227`,
-> tagged at the merge that brings this text, contains `0001` and `0003`–`0016` and none of
-> VLC's GPL modules: the build of 2026-12-28, the last of three. Of its third-party libraries only libsmb2 was built
+> tagged at the merge that brings this text, contains `0001` and `0003`–`0018` and none of
+> VLC's GPL modules: the build of 2026-12-28, the last of four. Of its third-party libraries only libsmb2 was built
 > anew (6.3.2, patches 0011 and 0013), and libdsm (SMB 1) is gone with libtasn1, which only it
 > used; the others are reused unchanged from the previous releases (see the Xcode-update and
 > automake notes below). `libvlc-20261220` contains `0001` and `0003`–`0009`,
@@ -395,14 +396,23 @@ sockets itself, past the app's proxy. While a proxy is set it refuses an SDP.
 
 `scripts/patches/0015-http-odd-answers.patch` (not upstream; needs 0007): VLC's old http module, which opens
 radios (`icyx`) and what the newer one gives up, ended the process at `Authentication-Info: cnonce="x"` and at
-a digest login asked for by an answer that breaks off, and asked for ever where the address has a login and the
-server wants a digest. `scripts/patches/0016-http-odd-answers-from-vlc.patch` is three commits of upstream's
-(November 2026, named in its header): a quote that never closes kept a thread busy for ever, and two HTTP/2
-answers ended the process (one of them on Android only). Drop 0016 when `VLC_HASH` moves past them.
+a digest login asked for by an answer that breaks off. It asked for ever where the address has a login and the
+server wants a digest, and where a server answers and sends nothing; and a radio that had broken off was asked
+again with a login that had been freed. `scripts/patches/0016-http-odd-answers-from-vlc.patch` is four commits of
+upstream's (November 2026, named in its header): a quote that never closes kept a thread busy for ever, two HTTP/2
+answers ended the process (one of them on Android only), and a chunk's length was counted in a type too small for
+it. Drop 0016 when `VLC_HASH` moves past them.
+
+`scripts/patches/0017-smb2-stop-comes-back.patch` and `scripts/patches/0018-videotoolbox-picture-count.patch`
+(not upstream): two ways a stop never came back. VLC keeps a connection to a network drive for five seconds; where
+the drive said nothing on it any more, a stop ended that wait and VLC waited on a new connection, for good. And the
+hardware decoder read a flag of a picture after it had handed the picture over, when the callback may have freed
+it: its count went wrong, and it waited for ever for a free place.
 
 Cobi Player's `openspec/changes/recording-places/probe/run.sh` asks a built engine what it opens beside the proxy
-and what an odd answer does to it (0007 and 0012 to 0016), in a minute. What leaves no text in the libraries
-only that shows: 0015, 0016 and 0007's part for `https`; the rest `build-libvlc.sh` asks each slice for.
+and what an odd answer does to it (0007 and 0012 to 0017), in a minute. What leaves no text in the libraries
+only that shows: 0015 to 0017 and 0007's part for `https`; the rest `build-libvlc.sh` asks each slice for. 0018
+shows under the address sanitizer only (its header says how).
 
 **SMB 1** is left out without a patch: `build-libvlc.sh` switches off the contrib libdsm and VLC's `dsm`
 module and checks each slice's `static-libs-list` afterwards. VLC tried it where SMB 2 and 3 failed for
@@ -415,7 +425,7 @@ it writes the static module list, and checks each slice's `static-libs-list` aft
 Player's `Scripts/check-engine-gpl-free.sh` refuses an engine with any of them, by their
 descriptions.
 
-⚠ The numbers `0007` to `0016` are this fork's own sequence. Upstream harflabs/SwiftVLC numbers its patches
+⚠ The numbers `0007` to `0018` are this fork's own sequence. Upstream harflabs/SwiftVLC numbers its patches
 independently and has an unrelated `0007-rapid-set-media-ownership.patch` (and 0002–0064 by now).
 The file names differ, so nothing collides on disk, but "patch 0007" means different things in
 the two repositories; when merging upstream's patch set, renumber ours rather than theirs.
@@ -452,7 +462,7 @@ cd Vendor && ditto -c -k --norsrc --noextattr --keepParent libvlc.xcframework \
 git switch cobiplayer-lgpl && git merge --no-ff <work-branch>   # README already names the release
 git push origin cobiplayer-lgpl
 gh release create libvlc-YYYYMMDD --repo c0b1-dev/SwiftVLC-LGPL \
-  --target "$(git rev-parse cobiplayer-lgpl)" --title libvlc-YYYYMMDD --notes "Patches 0001, 0003–0016 …" \
+  --target "$(git rev-parse cobiplayer-lgpl)" --title libvlc-YYYYMMDD --notes "Patches 0001, 0003–0018 …" \
   Vendor/libvlc.xcframework.zip Vendor/libvlc.xcframework.zip.sha256
 ```
 
