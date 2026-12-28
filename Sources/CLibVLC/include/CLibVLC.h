@@ -32,4 +32,10 @@ void swiftvlc_log_unset(libvlc_instance_t *instance, void *context);
 /// covers. An invalid URL fails every connection instead of meaning "none".
 void vlc_darwin_SetProxyUrl(const char *proxy_url);
 
+/// The one folder on a network drive that may be read beside the proxy, as
+/// "smb://host[:port]/share[/folder]/" (percent-encoded, no login), or NULL for
+/// none. Defined in src/darwin/netconf.m by scripts/patches/0012-app-proxy-one-nas-folder.patch.
+/// Anything else than such a folder means none.
+void vlc_darwin_SetProxyException(const char *folder);
+
 #endif /* CLibVLC_h */

@@ -24,6 +24,17 @@ enum TestMedia {
     url(for: "sparse", ext: "mp4")
   }
 
+  /// 2s 720x576 black, video-only, its pixels 64:45 — shown at 16:9, as a
+  /// 16:9 SD channel is sent.
+  static var anamorphicURL: URL {
+    url(for: "anamorphic", ext: "mp4")
+  }
+
+  /// 2s 96x64 black, video-only, to be turned by 90° when shown.
+  static var rotatedURL: URL {
+    url(for: "rotated", ext: "mp4")
+  }
+
   /// Minimal SRT subtitle file.
   static var subtitleURL: URL {
     url(for: "test", ext: "srt")

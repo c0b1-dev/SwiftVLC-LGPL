@@ -5,7 +5,6 @@ arm64 4xm~2.o
 arm64 8bps.o
 arm64 8svx.o
 arm64 A2NLSF.c.o
-arm64 ASN1.o
 arm64 AmbisonicBase.cpp.o
 arm64 AmbisonicBinauralizer.cpp.o
 arm64 AmbisonicCommons.cpp.o
@@ -540,7 +539,6 @@ arm64 cache.c.o
 arm64 cache.o
 arm64 cache_read.o
 arm64 cache~2.o
-arm64 cache~3.o
 arm64 caf.o
 arm64 cafdec.o
 arm64 cafenc.o
@@ -655,7 +653,6 @@ arm64 codec_speex.o
 arm64 codec_theora.o
 arm64 codec_vorbis.o
 arm64 codecs.o
-arm64 coding.o
 arm64 colorspace.c.o
 arm64 comb.o
 arm64 commentsframe.cpp.o
@@ -751,10 +748,7 @@ arm64 contrib_mbedtls_library_timing.c.o
 arm64 contrib_mbedtls_library_version.c.o
 arm64 contrib_mbedtls_library_version_features.c.o
 arm64 contrib_mbedtls_library_xtea.c.o
-arm64 contrib_mdx_md4.c.o
-arm64 contrib_mdx_md5.c.o
 arm64 contrib_pthread-shim.c.o
-arm64 contrib_rc4_rc4.c.o
 arm64 contrib_sha256.c.o
 arm64 contrib_srp.c.o
 arm64 contrib_stdio-shim.c.o
@@ -865,7 +859,6 @@ arm64 decoder_set_fs.c.o
 arm64 decode~2.o
 arm64 decode~3.o
 arm64 decode~4.o
-arm64 decoding.o
 arm64 deflate.c.o
 arm64 deinterlace.o
 arm64 deinterlace~2.o
@@ -1086,7 +1079,6 @@ arm64 eit.o
 arm64 elbg.o
 arm64 electronicarts.o
 arm64 element.c.o
-arm64 element.o
 arm64 elsdec.o
 arm64 enc.o
 arm64 enc_API.c.o
@@ -1128,7 +1120,6 @@ arm64 error.c.o
 arm64 error.o
 arm64 error_resilience.o
 arm64 errors.c.o
-arm64 errors.o
 arm64 es.o
 arm64 escape124.o
 arm64 escape130.o
@@ -1437,7 +1428,6 @@ arm64 gsm_print.o
 arm64 gsmdec.o
 arm64 gsmdec_data.o
 arm64 gsmdec~2.o
-arm64 gstr.o
 arm64 gunzip.c.o
 arm64 gxf.o
 arm64 gxfenc.o
@@ -2084,8 +2074,6 @@ arm64 libdeinterlace_plugin_la-helpers.o
 arm64 libdeinterlace_plugin_la-merge.o
 arm64 libdemux_cdg_plugin_la-cdg.o
 arm64 libdemux_stl_plugin_la-stl.o
-arm64 libdsm_plugin_la-access.o
-arm64 libdsm_plugin_la-sd.o
 arm64 libebur128_plugin_la-libebur128.o
 arm64 libfilesystem_plugin_la-directory.o
 arm64 libfilesystem_plugin_la-file.o
@@ -2115,9 +2103,6 @@ arm64 libglblend_plugin_la-glblend.o
 arm64 libglfilter_draw_plugin_la-filter_draw.o
 arm64 libglinterop_cvpx_plugin_la-interop_cvpx.o
 arm64 libglinterop_sw_plugin_la-interop_sw.o
-arm64 libgnu_la-c-ctype.o
-arm64 libgnu_la-strverscmp.o
-arm64 libgnu_la-unistd.o
 arm64 libgpg_error_la-argparse.o
 arm64 libgpg_error_la-b64dec.o
 arm64 libgpg_error_la-b64enc.o
@@ -3275,7 +3260,6 @@ arm64 parseConst.cpp.o
 arm64 parser.c.o
 arm64 parser.o
 arm64 parserInternals.c.o
-arm64 parser_aux.o
 arm64 parsers.o
 arm64 parser~2.o
 arm64 parser~3.o
@@ -3871,7 +3855,6 @@ arm64 spherical.o
 arm64 spirv_c_interface.cpp.o
 arm64 splitter.o
 arm64 spnego-wrapper.c.o
-arm64 spnego_asn1.c.o
 arm64 spu.o
 arm64 src_autofit_autofit.c.o
 arm64 src_base_ftbase.c.o
@@ -3902,15 +3885,10 @@ arm64 src_crypto_psk.c.o
 arm64 src_eap.c.o
 arm64 src_flow.c.o
 arm64 src_gzip_ftgzip.c.o
-arm64 src_hmac_md5.c.o
 arm64 src_libevsocket.c.o
 arm64 src_logging.c.o
 arm64 src_lzw_ftlzw.c.o
 arm64 src_mpegts.c.o
-arm64 src_netbios_ns.c.o
-arm64 src_netbios_query.c.o
-arm64 src_netbios_session.c.o
-arm64 src_netbios_utils.c.o
 arm64 src_pcf_pcf.c.o
 arm64 src_pfr_pfr.c.o
 arm64 src_psaux_psaux.c.o
@@ -3923,20 +3901,6 @@ arm64 src_rist.c.o
 arm64 src_rist_ref.c.o
 arm64 src_sdf_sdf.c.o
 arm64 src_sfnt_sfnt.c.o
-arm64 src_smb_buffer.c.o
-arm64 src_smb_dir.c.o
-arm64 src_smb_fd.c.o
-arm64 src_smb_file.c.o
-arm64 src_smb_message.c.o
-arm64 src_smb_ntlm.c.o
-arm64 src_smb_session.c.o
-arm64 src_smb_session_msg.c.o
-arm64 src_smb_share.c.o
-arm64 src_smb_spnego.c.o
-arm64 src_smb_stat.c.o
-arm64 src_smb_trans2.c.o
-arm64 src_smb_transport.c.o
-arm64 src_smb_utils.c.o
 arm64 src_smooth_smooth.c.o
 arm64 src_stats.c.o
 arm64 src_svg_svg.c.o
@@ -3984,7 +3948,6 @@ arm64 stream_encoder_intrin_avx2.c.o
 arm64 stream_encoder_intrin_sse2.c.o
 arm64 stream_encoder_intrin_ssse3.c.o
 arm64 strintmap.c.o
-arm64 structure.o
 arm64 strverscmp.o
 arm64 stub.cpp.o
 arm64 subfile.o
@@ -4271,7 +4234,6 @@ arm64 version~3.o
 arm64 version~4.o
 arm64 version~5.o
 arm64 version~6.o
-arm64 version~7.o
 arm64 vgl.o
 arm64 video.o
 arm64 video_enc_params.o
@@ -4630,7 +4592,6 @@ x86_64 4xm~2.o
 x86_64 8bps.o
 x86_64 8svx.o
 x86_64 A2NLSF.c.o
-x86_64 ASN1.o
 x86_64 AmbisonicBase.cpp.o
 x86_64 AmbisonicBinauralizer.cpp.o
 x86_64 AmbisonicCommons.cpp.o
@@ -5146,7 +5107,6 @@ x86_64 cache.c.o
 x86_64 cache.o
 x86_64 cache_read.o
 x86_64 cache~2.o
-x86_64 cache~3.o
 x86_64 caf.o
 x86_64 cafdec.o
 x86_64 cafenc.o
@@ -5275,7 +5235,6 @@ x86_64 codec_speex.o
 x86_64 codec_theora.o
 x86_64 codec_vorbis.o
 x86_64 codecs.o
-x86_64 coding.o
 x86_64 colorspace.c.o
 x86_64 comb.o
 x86_64 commentsframe.cpp.o
@@ -5372,10 +5331,7 @@ x86_64 contrib_mbedtls_library_timing.c.o
 x86_64 contrib_mbedtls_library_version.c.o
 x86_64 contrib_mbedtls_library_version_features.c.o
 x86_64 contrib_mbedtls_library_xtea.c.o
-x86_64 contrib_mdx_md4.c.o
-x86_64 contrib_mdx_md5.c.o
 x86_64 contrib_pthread-shim.c.o
-x86_64 contrib_rc4_rc4.c.o
 x86_64 contrib_sha256.c.o
 x86_64 contrib_srp.c.o
 x86_64 contrib_stdio-shim.c.o
@@ -5493,7 +5449,6 @@ x86_64 decoder_set_fs.c.o
 x86_64 decode~2.o
 x86_64 decode~3.o
 x86_64 decode~4.o
-x86_64 decoding.o
 x86_64 deflate.c.o
 x86_64 delay.o
 x86_64 demux.o
@@ -5718,7 +5673,6 @@ x86_64 eit.o
 x86_64 elbg.o
 x86_64 electronicarts.o
 x86_64 element.c.o
-x86_64 element.o
 x86_64 elsdec.o
 x86_64 enc.o
 x86_64 enc_API.c.o
@@ -5759,7 +5713,6 @@ x86_64 error.c.o
 x86_64 error.o
 x86_64 error_resilience.o
 x86_64 errors.c.o
-x86_64 errors.o
 x86_64 es.o
 x86_64 escape124.o
 x86_64 escape130.o
@@ -6080,7 +6033,6 @@ x86_64 gsm_print.o
 x86_64 gsmdec.o
 x86_64 gsmdec_data.o
 x86_64 gsmdec~2.o
-x86_64 gstr.o
 x86_64 gunzip.c.o
 x86_64 gxf.o
 x86_64 gxfenc.o
@@ -6732,8 +6684,6 @@ x86_64 libdeinterlace_plugin_la-helpers.o
 x86_64 libdeinterlace_plugin_la-merge.o
 x86_64 libdemux_cdg_plugin_la-cdg.o
 x86_64 libdemux_stl_plugin_la-stl.o
-x86_64 libdsm_plugin_la-access.o
-x86_64 libdsm_plugin_la-sd.o
 x86_64 libebur128_plugin_la-libebur128.o
 x86_64 libfilesystem_plugin_la-directory.o
 x86_64 libfilesystem_plugin_la-file.o
@@ -6763,9 +6713,6 @@ x86_64 libglblend_plugin_la-glblend.o
 x86_64 libglfilter_draw_plugin_la-filter_draw.o
 x86_64 libglinterop_cvpx_plugin_la-interop_cvpx.o
 x86_64 libglinterop_sw_plugin_la-interop_sw.o
-x86_64 libgnu_la-c-ctype.o
-x86_64 libgnu_la-strverscmp.o
-x86_64 libgnu_la-unistd.o
 x86_64 libgpg_error_la-argparse.o
 x86_64 libgpg_error_la-b64dec.o
 x86_64 libgpg_error_la-b64enc.o
@@ -7953,7 +7900,6 @@ x86_64 parseConst.cpp.o
 x86_64 parser.c.o
 x86_64 parser.o
 x86_64 parserInternals.c.o
-x86_64 parser_aux.o
 x86_64 parsers.o
 x86_64 parser~2.o
 x86_64 parser~3.o
@@ -8575,7 +8521,6 @@ x86_64 spherical.o
 x86_64 spirv_c_interface.cpp.o
 x86_64 splitter.o
 x86_64 spnego-wrapper.c.o
-x86_64 spnego_asn1.c.o
 x86_64 spu.o
 x86_64 src_autofit_autofit.c.o
 x86_64 src_base_ftbase.c.o
@@ -8606,15 +8551,10 @@ x86_64 src_crypto_psk.c.o
 x86_64 src_eap.c.o
 x86_64 src_flow.c.o
 x86_64 src_gzip_ftgzip.c.o
-x86_64 src_hmac_md5.c.o
 x86_64 src_libevsocket.c.o
 x86_64 src_logging.c.o
 x86_64 src_lzw_ftlzw.c.o
 x86_64 src_mpegts.c.o
-x86_64 src_netbios_ns.c.o
-x86_64 src_netbios_query.c.o
-x86_64 src_netbios_session.c.o
-x86_64 src_netbios_utils.c.o
 x86_64 src_pcf_pcf.c.o
 x86_64 src_pfr_pfr.c.o
 x86_64 src_psaux_psaux.c.o
@@ -8627,20 +8567,6 @@ x86_64 src_rist.c.o
 x86_64 src_rist_ref.c.o
 x86_64 src_sdf_sdf.c.o
 x86_64 src_sfnt_sfnt.c.o
-x86_64 src_smb_buffer.c.o
-x86_64 src_smb_dir.c.o
-x86_64 src_smb_fd.c.o
-x86_64 src_smb_file.c.o
-x86_64 src_smb_message.c.o
-x86_64 src_smb_ntlm.c.o
-x86_64 src_smb_session.c.o
-x86_64 src_smb_session_msg.c.o
-x86_64 src_smb_share.c.o
-x86_64 src_smb_spnego.c.o
-x86_64 src_smb_stat.c.o
-x86_64 src_smb_trans2.c.o
-x86_64 src_smb_transport.c.o
-x86_64 src_smb_utils.c.o
 x86_64 src_smooth_smooth.c.o
 x86_64 src_stats.c.o
 x86_64 src_svg_svg.c.o
@@ -8686,7 +8612,6 @@ x86_64 stream_encoder_intrin_avx2.c.o
 x86_64 stream_encoder_intrin_sse2.c.o
 x86_64 stream_encoder_intrin_ssse3.c.o
 x86_64 strintmap.c.o
-x86_64 structure.o
 x86_64 strverscmp.o
 x86_64 stub.cpp.o
 x86_64 subfile.o
@@ -8985,7 +8910,6 @@ x86_64 version~3.o
 x86_64 version~4.o
 x86_64 version~5.o
 x86_64 version~6.o
-x86_64 version~7.o
 x86_64 vgl.o
 x86_64 video.o
 x86_64 video_enc_params.o

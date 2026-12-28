@@ -23,6 +23,36 @@ extension Player {
     return CGSize(width: Int(width), height: Int(height))
   }
 
+  /// The size the selected video track is meant to be shown at:
+  /// ``videoSize`` with the shape of its pixels (the sample aspect
+  /// ratio) and its rotation applied.
+  ///
+  /// The two differ on anamorphic video. A 16:9 SD channel is sent as
+  /// 720 × 576 pixels that are wider than high; shown, it is 1024 × 576.
+  /// Use this one for the picture's aspect ratio, and ``videoSize`` for
+  /// its resolution. `nil` and observed as ``videoSize``.
+  public var videoDisplaySize: CGSize? {
+    access(keyPath: \.videoSize)
+    guard
+      let track = libvlc_media_player_get_selected_track(pointer, libvlc_track_video)
+    else { return nil }
+    defer { libvlc_media_track_release(track) }
+    guard let video = track.pointee.video?.pointee, video.i_width > 0, video.i_height > 0 else {
+      return nil
+    }
+    let pixelShape = video.i_sar_num > 0 && video.i_sar_den > 0
+      ? CGFloat(video.i_sar_num) / CGFloat(video.i_sar_den)
+      : 1
+    let upright = CGSize(width: CGFloat(video.i_width) * pixelShape, height: CGFloat(video.i_height))
+    switch video.i_orientation {
+    case libvlc_video_orient_left_top, libvlc_video_orient_left_bottom,
+         libvlc_video_orient_right_top, libvlc_video_orient_right_bottom:
+      return CGSize(width: upright.height, height: upright.width)
+    default:
+      return upright
+    }
+  }
+
   /// Whether a video track is currently selected with known decoded
   /// dimensions.
   ///

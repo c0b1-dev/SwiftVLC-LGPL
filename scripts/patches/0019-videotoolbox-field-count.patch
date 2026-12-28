@@ -1,0 +1,46 @@
+Cobi fork patch 0019: a picture is counted in as it is counted out.
+
+Why: VLC also counts the decoded pictures that are still on their way to the screen, in
+fields (modules/codec/videotoolbox/pacer.c). One came in by what the stream says of the
+picture (b_field), and went out by the picture's own number of fields. The two are read
+from different places of the stream, and one that contradicts itself has them apart:
+
+  stream                                         in before   out
+  a progressive picture, any codec                   2        2
+  H.264, one field                                   1        1
+  H.264, an interlaced frame (MBAFF)                 2        2
+  HEVC, field_seq_flag                               1        1
+  HEVC, said to be progressive, and its picture
+  timing says a field (pic_struct 1, 2, 9 to 12)     1        2   the app ended (assert)
+  H.264, an interlaced frame whose picture
+  timing says a field (pic_struct 1, 2)              2        1   waits for ever
+
+The last two are a stream's own mistake, but any channel or film can make it. (pacer.c does
+not include config.h, so its assert is in a release build, too.) Counted in by the
+picture's own number now. For the first four that is the number it was.
+
+Not upstream: still so in VLC's master of 2026-12-28. No twin: Android has no
+VideoToolbox.
+
+Measured on a Mac, with the engine of 2026-12-20 and with today's: an HEVC transport
+stream of the kind above ended the process within its first pictures, an H.264 file stood
+still after 12 pictures, and its stop never came back. With this, all 16 values of
+pic_struct play in both, and the stop takes less than 0.1 s. (An H.264 channel does not
+come here on iOS and tvOS: VLC hands interlaced ones to its software decoder.)
+
+diff --git a/modules/codec/videotoolbox/decoder.c b/modules/codec/videotoolbox/decoder.c
+index d17a4f463e..217a000b4a 100644
+--- a/modules/codec/videotoolbox/decoder.c
++++ b/modules/codec/videotoolbox/decoder.c
+@@ -2193,7 +2193,10 @@ static void DecoderCallback(void *decompressionOutputRefCon,
+                  * allocating way too many frames. This can be problematic for 4K
+                  * 10bits. To fix this issue, we ensure that we don't have too many
+                  * output frames allocated by waiting for the vout to release them. */
+-            pic_pacer_AccountAllocation(p_sys->pic_pacer, p_info->b_field);
++            /* [Cobi 0019] The picture's own count, as its release takes it off again.
++             * p_info->b_field is another one where a stream contradicts itself: the
++             * assert in pacer.c ended the app, or the count grew until this waits. */
++            pic_pacer_AccountAllocation(p_sys->pic_pacer, p_pic->i_nb_fields == 1);
+         }
+     }
+ 
