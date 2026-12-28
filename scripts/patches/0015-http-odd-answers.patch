@@ -1,0 +1,81 @@
+Cobi fork patch 0015: an odd http answer no longer ends the app or keeps it asking.
+
+Why: three faults of VLC's old http code (modules/access/http.c, src/network/
+http_auth.c), older than this fork and still in VLC's master of 2026-12-28. It opens
+icyx, unsv and itpc, an http address whose answer is a radio's, and every address the
+newer module gave up, as after a 401. A provider's server can send all of these, and
+so can the proxy or, over http, whoever stands in between.
+
+- "Authentication-Info: cnonce="x"" (or "Proxy-Authentication-Info") where no digest
+  login was sent: the word was compared with NULL, and the process ended. It is
+  passed over, and the stream goes on. Where one was sent, an answer without
+  "rspauth" counts as a wrong one.
+- A digest login asked for by an answer that then breaks off, or holds a line that is
+  no header: http.c comes to vlc_http_auth_Deinit() twice, and the second time freed
+  everything once more. It leaves nothing to free now.
+- A digest login asked for, and a login in the address: http.c asked again, but
+  Connect() throws away what a digest is made from, so the same request went out for
+  ever, some 2,700 times a second. The address fails now, as with a wrong login. (No
+  digest login over http works in VLC 4; this does not change that.)
+
+Not upstream. Needs 0007 (http.c). Android's twin: patches/vlc/9015 in Cobi's
+android/libvlc.
+
+Measured on a Mac, under the address sanitizer: 105 of 3,446 odd answers ended the
+process; with this none does.
+
+diff --git a/modules/access/http.c b/modules/access/http.c
+index 71250cc584..f02c425272 100644
+--- a/modules/access/http.c
++++ b/modules/access/http.c
+@@ -285,13 +285,9 @@ connect:
+             msg_Err( p_access, "authentication failed without realm" );
+             goto disconnect;
+         }
+-        /* FIXME ? */
+-        if( p_sys->url.psz_username && p_sys->url.psz_password &&
+-            p_sys->auth.psz_nonce && p_sys->auth.i_nonce == 0 )
+-        {
+-            Disconnect( p_access );
+-            goto connect;
+-        }
++        /* [Cobi 0015] Here VLC asked again when the server wanted a digest and the
++         * address had a login. Connect() forgets what a digest is made from, so
++         * the same request went out for ever, as fast as the server answered. */
+         free( p_sys->psz_username );
+         free( p_sys->psz_password );
+         p_sys->psz_username = p_sys->psz_password = NULL;
+diff --git a/src/network/http_auth.c b/src/network/http_auth.c
+index 572db699d6..eb2d21fe4c 100644
+--- a/src/network/http_auth.c
++++ b/src/network/http_auth.c
+@@ -299,7 +299,10 @@ int vlc_http_auth_ParseAuthenticationInfoHeader(
+     int i_err = VLC_SUCCESS;
+     int i_nonce;
+ 
+-    if ( psz_cnonce )
++    /* [Cobi 0015] A word about a digest login that nobody sent: there is
++     * nothing to check it with. It was compared with NULL, and one header in
++     * a server's answer ended the process. */
++    if ( psz_cnonce && p_auth->psz_cnonce )
+     {
+         if ( strcmp( psz_cnonce, p_auth->psz_cnonce ) != 0 )
+         {
+@@ -336,7 +339,8 @@ int vlc_http_auth_ParseAuthenticationInfoHeader(
+          */
+         psz_digest = AuthDigest( p_this, p_auth, psz_method, psz_path,
+                                  psz_username, psz_password );
+-        if( psz_digest == NULL || strcmp( psz_digest, psz_rspauth ) != 0 )
++        if( psz_digest == NULL || psz_rspauth == NULL
++         || strcmp( psz_digest, psz_rspauth ) != 0 )
+         {
+             msg_Err( p_this, "HTTP Digest Access Authentication: server "
+                              "replied with an invalid response digest "
+@@ -481,4 +485,7 @@ void vlc_http_auth_Deinit( vlc_http_auth_t *p_auth )
+     free( p_auth->psz_qop );
+     free( p_auth->psz_cnonce );
+     free( p_auth->psz_HA1 );
++    /* [Cobi 0015] Where an answer breaks off, http.c comes here twice before it
++     * asks again: the second time freed all of it once more. */
++    vlc_http_auth_Init( p_auth );
+ }
