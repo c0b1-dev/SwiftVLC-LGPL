@@ -25,6 +25,10 @@ over http, whoever stands in between.
   server that sent nothing at all, one that names itself after every single byte, and
   one that had a redirect or a login page by then. Asked again now only after a
   connection that brought something, and the answer counts only if it is a stream.
+  So three things end the stream that VLC used to ask through, at full speed: a
+  connection that brought no byte, a redirect, and a 401, which is also what SHOUTcast
+  says while a radio's source is away ("ICY 401 Service Unavailable"). Such a radio came
+  back by itself; now it is the app that has to open it again.
 - After a login that was typed, the server's word for what it guards ("realm") was
   stored after it had been freed. Where a server asked for two logins in one answer, the
   first one's words were never freed.
