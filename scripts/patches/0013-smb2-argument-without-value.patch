@@ -11,8 +11,7 @@ is part of 7.0.0, not of a 6.3 release; it goes with the libsmb2 that carries it
 Measured on a Mac: without it "?sec", "?vers", "?timeout" and "%3Fsec" each ended the
 process; with it none of them does, nor any of 26 other odd smb:// addresses.
 
-⚠ A source tree that has built libsmb2 keeps the old library: see the README's note
-on patches to a contrib. Android's twin: patches/vlc/9013 in Cobi's android/libvlc.
+Android's twin: patches/vlc/9013 in Cobi's android/libvlc.
 
 diff --git a/contrib/src/smb2/0001-Check-that-we-have-the-required-value-for-some-of-the-url-arguments.patch b/contrib/src/smb2/0001-Check-that-we-have-the-required-value-for-some-of-the-url-arguments.patch
 new file mode 100644
